@@ -1,20 +1,44 @@
-# 图书管理系统 · 借出一本书，分类饼图为什么没变？
+# 图书管理系统（SSM）与馆藏分类统计
 
-[99源码网 · 系统介绍](https://ym.maptoface.com/archives/59252) ｜ 仓库免费提供 SSM 源码、六张空表、虚构样例、运行截图和可重复执行的统计实验。官网其他服务单独列出。
+[99源码网 · 图书管理系统](https://ym.maptoface.com/archives/59252)
 
-管理员可以维护图书、分类、读者、借阅记录、公告和管理员账号，也能查看统计分析。读者进入自己的菜单后可以浏览公告和查询图书。本项目使用 Spring MVC、MyBatis、JSP、Layui 和 ECharts。
+管理员维护分类、图书和读者档案，办理借还登记，发布公告并查看馆藏统计。读者可查询图书和浏览公告。统计页按图书所属分类计算馆藏量，借出图书仍计入馆藏。
 
-## 登录与菜单
+## 原系统业务界面
 
-![原版登录页，管理员和读者共用入口](docs/login.jpg)
+以下四张截图来自原系统运行资料。公开版已移除原始账号、读者资料和借阅流水，演示库中的书目与截图不同。
 
-登录页通过 /verifyCode 获取验证码。LoginController 根据所选角色调用对应服务，登录成功后写入会话。index.jsp 根据角色加载 api/init.json 或 api/init2.json。新增菜单时，先确认修改了正确的角色配置。
+![原系统角色登录页](login.jpg)
 
-![原项目统计分析页面](docs/stat.jpg)
+**角色登录**　登录页通过 /verifyCode 获取验证码。LoginController 根据所选角色调用对应服务，登录成功后写入会话。index.jsp 根据角色加载 api/init.json 或 api/init2.json。新增菜单时，先确认修改了正确的角色配置。
 
-原版截图展示页面布局。公开版没有原始人员、借阅记录或管理员凭据。下面三张图使用 demo.sql 的模拟数据，与原版截图的分类名称和比例不同。
+![原系统类型管理](types.jpg)
 
-## 不用安装数据库也能复现
+**维护分类**　管理员按名称查找分类，维护类型名称和备注。新增图书前先确认所属分类已建立。
+
+![原系统图书管理](books.jpg)
+
+**登记馆藏**　可按图书编号、书名和分类筛选。核对单本图书时优先使用编号，避免混淆同名书目。
+
+![原系统统计分析](stat.jpg)
+
+**统计分析**　页面通过 ECharts 展示各分类的馆藏占比。核对图表时应比较分类编号与馆藏数量，空分类不会出现在当前查询结果中。
+
+## 服务端结构
+
+Web 层使用 Spring MVC 5.1.3.RELEASE，持久层采用 MyBatis 3.4.5 和 Connector/J 8.0.17。JSP 与 Layui 负责页面展示。以统计页为例，StatisticsController 调用 BookInfoServiceImpl，服务层通过映射查询取得分组结果，再将列表传入页面。
+
+| 路径 | 用途 |
+| --- | --- |
+| src/main/java/com/yx/controller | 登录、图书、分类、读者、借阅与统计请求 |
+| src/main/java/com/yx/service | 业务服务及实现 |
+| src/main/java/com/yx/dao | 数据访问接口 |
+| src/main/resources/com/yx/dao/BookInfoMapper.xml | 图书查询和分类统计 SQL |
+| src/main/resources/db.properties | MySQL 连接配置 |
+| schema.sql、demo.sql | 六张表的结构与虚构测试数据 |
+| src/test/java/ShelfTest.java | 独立的 H2 内存数据库测试 |
+
+## 离线验证分类统计
 
 在仓库根目录使用 JDK 21、Maven 3.9 运行以下命令。首次执行需要下载依赖。
 
@@ -26,19 +50,13 @@ mvn -B -ntp "-Dmaven.compiler.proc=none" clean package
 
 ### 第一轮，三个分类只有两组数据
 
-![文学两本，科学一本，历史没有图书](docs/1.png)
-
 分类表里有文学、科学、历史。查询从 book_info 开始，按 type_id 分组。历史没有对应的图书行，因此不会出现数量为零的历史分组。
 
 ### 第二轮，只改借阅状态
 
-![晴窗已借出，分类比例不变](docs/2.png)
-
 把《晴窗》的 status 从 0 改成 1，文学仍是两本。原查询统计 book.id 的数量，没有过滤已借出记录。这个数字表示按分类登记的馆藏量，不能直接当作可借数量。
 
 ### 第三轮，只改所属分类
-
-![晴窗调入历史，三个分类各一本](docs/3.png)
 
 保留借出状态，把《晴窗》的 type_id 从 1 调到 3。文学、科学、历史各一本。若想同时展示空分类和可借数量，可以从 type_info 出发，将可借条件放在连接条件中，并用 COUNT(book.id) 忽略未匹配的空行。
 
